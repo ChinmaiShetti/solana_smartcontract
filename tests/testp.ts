@@ -1,7 +1,7 @@
 import * as anchor from "@coral-xyz/anchor";
 import { Program } from "@coral-xyz/anchor";
 import { Testp } from "../target/types/testp";
-import { Keypair } from "@solana/web3.js";
+import { PublicKey } from "@solana/web3.js";
 
 describe("testp", () => {
   const provider = anchor.AnchorProvider.env();
@@ -9,31 +9,49 @@ describe("testp", () => {
 
   const program = anchor.workspace.Testp as Program<Testp>;
 
-  it("Initializes and increments counter", async () => {
-    const counter = Keypair.generate();
+  // 🔹 PDA derivation (single source of truth)
+  const [counterPda] = PublicKey.findProgramAddressSync(
+    [
+      Buffer.from("counter"),
+      provider.wallet.publicKey.toBuffer(),
+    ],
+    program.programId
+  );
 
-    // Initialize
+  it("Initializes and increments counter", async () => {
+
+    // 🔹 Initialize counter
     await program.methods
       .initialize()
       .accounts({
-        counter: counter.publicKey,
-        user: provider.wallet.publicKey,
+        counter: counterPda,
+        authority: provider.wallet.publicKey,
+        systemProgram: anchor.web3.SystemProgram.programId,
       })
-      .signers([counter])
       .rpc();
 
-    let account = await program.account.counter.fetch(counter.publicKey);
+    let account = await program.account.counter.fetch(counterPda);
     console.log("Counter value after init:", account.count.toNumber());
 
-    // Increment
+    // 🔹 Increment #1
     await program.methods
       .increment()
       .accounts({
-        counter: counter.publicKey,
+        counter: counterPda,
+        authority: provider.wallet.publicKey,
       })
       .rpc();
 
-    account = await program.account.counter.fetch(counter.publicKey);
-    console.log("Counter value after increment:", account.count.toNumber());
+    // 🔹 Increment #2
+    await program.methods
+      .increment()
+      .accounts({
+        counter: counterPda,
+        authority: provider.wallet.publicKey,
+      })
+      .rpc();
+
+    account = await program.account.counter.fetch(counterPda);
+    console.log("Counter value after 2 increments:", account.count.toNumber());
   });
 });
