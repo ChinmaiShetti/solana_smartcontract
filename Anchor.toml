@@ -6,7 +6,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-testp = "EHhHoX5DhPtjpyWGHjEBvivWRKyxfVQkTbfrDvXxxrV2"
+testp = "LGjdN5dPbKyTnqSQuv9Vs5RbEoYDYLQmf2sDRNiriCU"
 
 [registry]
 url = "https://api.apr.dev"
