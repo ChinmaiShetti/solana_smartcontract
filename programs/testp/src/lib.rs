@@ -12,12 +12,20 @@ pub mod testp {
     pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
         let counter = &mut ctx.accounts.counter;
         counter.count = 0;
+        counter.authority = ctx.accounts.user.key();
         Ok(())
     }
 
     pub fn increment(ctx: Context<Increment>) -> Result<()> {
     let counter = &mut ctx.accounts.counter;
+
+    require!(
+        counter.authority == ctx.accounts.user.key(),
+        CustomError::Unauthorized
+    );
+
     counter.count += 1;
+    
     Ok(())
     }
 
@@ -38,10 +46,19 @@ pub struct Initialize<'info> {
 pub struct Increment<'info> {
     #[account(mut)]
     pub counter: Account<'info, Counter>,
+    pub user: Signer<'info>,
 }
 
 
 #[account]
 pub struct Counter {
+    pub authority: Pubkey,
     pub count: u64,
+}
+
+
+#[error_code]
+pub enum CustomError {
+    #[msg("You are not authorized to perform this action")]
+    Unauthorized,
 }
