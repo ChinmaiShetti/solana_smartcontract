@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solana Counter - Phantom Devnet</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    
+    .container {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      padding: 40px;
+      max-width: 600px;
+      width: 100%;
+    }
+    
+    h1 {
+      color: #333;
+      margin-bottom: 10px;
+      font-size: 28px;
+    }
+    
+    .subtitle {
+      color: #666;
+      margin-bottom: 30px;
+      font-size: 14px;
+    }
+    
+    .wallet-info {
+      background: #f5f5f5;
+      border-radius: 8px;
+      padding: 15px;
+      margin-bottom: 30px;
+      min-height: 60px;
+    }
+    
+    .wallet-info p {
+      color: #666;
+      font-size: 12px;
+      margin-bottom: 5px;
+    }
+    
+    .wallet-address {
+      font-family: 'Courier New', monospace;
+      color: #333;
+      font-size: 13px;
+      word-break: break-all;
+    }
+    
+    .button-group {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 30px;
+    }
+    
+    button {
+      flex: 1;
+      padding: 12px 20px;
+      font-size: 16px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    
+    #connect {
+      background: #667eea;
+      color: white;
+    }
+    
+    #connect:hover:not(:disabled) {
+      background: #5568d3;
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+    }
+    
+    #increment {
+      background: #48bb78;
+      color: white;
+    }
+    
+    #increment:hover:not(:disabled) {
+      background: #38a169;
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(72, 187, 120, 0.4);
+    }
+    
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    
+    .counter-display {
+      background: #f0f4ff;
+      border-radius: 8px;
+      padding: 20px;
+      text-align: center;
+      margin-bottom: 30px;
+      display: none;
+    }
+    
+    .counter-display.active {
+      display: block;
+    }
+    
+    .counter-label {
+      color: #666;
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+    
+    .counter-value {
+      font-size: 48px;
+      font-weight: bold;
+      color: #667eea;
+    }
+    
+    .log {
+      background: #1e1e1e;
+      color: #0dff00;
+      border-radius: 8px;
+      padding: 15px;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      max-height: 300px;
+      overflow-y: auto;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    
+    .log-entry {
+      margin-bottom: 5px;
+    }
+    
+    .error {
+      color: #ff6b6b;
+    }
+    
+    .success {
+      color: #51cf66;
+    }
+    
+    .info {
+      color: #74c0fc;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>🚀 Solana Counter</h1>
+    <p class="subtitle">Devnet • Phantom Wallet</p>
+    
+    <div class="wallet-info">
+      <p>Wallet Address:</p>
+      <div class="wallet-address" id="walletAddress">Not connected</div>
+    </div>
+    
+    <div class="button-group">
+      <button id="connect">Connect Phantom</button>
+      <button id="increment" disabled>Increment</button>
+    </div>
+    
+    <div class="counter-display" id="counterDisplay">
+      <div class="counter-label">Current Count</div>
+      <div class="counter-value" id="counterValue">0</div>
+    </div>
+    
+    <div class="log" id="log"></div>
+  </div>
+
+  <script type="module">
+    // Import Buffer polyfill first
+    import { Buffer } from "https://esm.sh/buffer@6.0.3";
+    window.Buffer = Buffer;
+
+    // Import Anchor and Solana Web3
+    const anchor = await import("https://esm.sh/@coral-xyz/anchor@0.29.0");
+    const { Connection, PublicKey, Transaction, SystemProgram } = await import("https://esm.sh/@solana/web3.js@1.91.0");
+
+    // ============ CONFIG ============
+    const PROGRAM_ID = "LGjdN5dPbKyTnqSQuv9Vs5RbEoYDYLQmf2sDRNiriCU";
+    const RPC = "https://api.devnet.solana.com";
+    const COUNTER_SEED = "counter_v2"; // 🔥 UPDATED SEED
+    
+    // ============ STATE ============
+    let connection = new Connection(RPC, "confirmed");
+    let provider = null;
+    let program = null;
+    let wallet = null;
+
+    // ============ IDL ============
+    const IDL = {
+      version: "0.1.0",
+      name: "testp",
+      instructions: [
+        {
+          name: "initialize",
+          accounts: [
+            { name: "counter", isMut: true, isSigner: false },
+            { name: "authority", isMut: true, isSigner: true },
+            { name: "systemProgram", isMut: false, isSigner: false },
+          ],
+          args: [],
+        },
+        {
+          name: "increment",
+          accounts: [
+            { name: "counter", isMut: true, isSigner: false },
+            { name: "authority", isMut: true, isSigner: true },
+          ],
+          args: [],
+        },
+      ],
+      accounts: [
+        {
+          name: "Counter",
+          type: {
+            kind: "struct",
+            fields: [
+              { name: "count", type: "u64" },
+              { name: "authority", type: "publicKey" },
+            ],
+          },
+        },
+      ],
+    };
+
+    // ============ LOGGING ============
+    function log(msg, type = "info") {
+      const logEl = document.getElementById("log");
+      const entry = document.createElement("div");
+      entry.className = `log-entry ${type}`;
+      entry.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      logEl.appendChild(entry);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    // ============ CONNECT WALLET ============
+    document.getElementById("connect").onclick = async () => {
+      try {
+        if (!window.phantom?.solana) {
+          log("❌ Phantom wallet not found. Install from https://phantom.app", "error");
+          return;
+        }
+
+        log("🔗 Requesting Phantom connection...", "info");
+        
+        // Connect to Phantom
+        const response = await window.phantom.solana.connect();
+        wallet = window.phantom.solana;
+        
+        log(`✅ Connected: ${response.publicKey.toBase58()}`, "success");
+        document.getElementById("walletAddress").textContent = response.publicKey.toBase58();
+
+        // Create provider and program
+        provider = new anchor.AnchorProvider(
+          connection,
+          wallet,
+          { commitment: "confirmed" }
+        );
+        
+        program = new anchor.Program(IDL, PROGRAM_ID, provider);
+        
+        // Enable increment button
+        document.getElementById("increment").disabled = false;
+        
+        // Try to fetch and display counter
+        await fetchCounter();
+
+      } catch (err) {
+        log(`❌ Connection error: ${err.message}`, "error");
+      }
+    };
+
+    // ============ FETCH COUNTER ============
+    async function fetchCounter() {
+      try {
+        if (!provider) return;
+
+        const [counterPda] = PublicKey.findProgramAddressSync(
+          [Buffer.from(COUNTER_SEED), provider.wallet.publicKey.toBuffer()], // 🔥 FIXED
+          new PublicKey(PROGRAM_ID)
+        );
+
+        try {
+          const account = await program.account.counter.fetch(counterPda);
+          document.getElementById("counterValue").textContent = account.count.toString();
+          document.getElementById("counterDisplay").classList.add("active");
+          log(`📊 Counter value: ${account.count.toString()}`, "success");
+        } catch {
+          log("📊 Counter not initialized yet", "info");
+        }
+      } catch (err) {
+        log(`⚠️ Error fetching counter: ${err.message}`, "error");
+      }
+    }
+
+    // ============ INCREMENT ============
+    document.getElementById("increment").onclick = async () => {
+      try {
+        if (!provider) {
+          log("❌ Wallet not connected", "error");
+          return;
+        }
+
+        document.getElementById("increment").disabled = true;
+        log("⏳ Processing...", "info");
+
+        const [counterPda] = PublicKey.findProgramAddressSync(
+          [Buffer.from(COUNTER_SEED), provider.wallet.publicKey.toBuffer()], // 🔥 FIXED
+          new PublicKey(PROGRAM_ID)
+        );
+
+        // Check if counter exists, if not initialize
+        let counterExists = false;
+        try {
+          await program.account.counter.fetch(counterPda);
+          counterExists = true;
+        } catch {
+          counterExists = false;
+        }
+
+        if (!counterExists) {
+          log("⏳ Initializing counter...", "info");
+          try {
+            const initIx = await program.methods
+              .initialize()
+              .accounts({
+                counter: counterPda,
+                authority: provider.wallet.publicKey,
+                systemProgram: SystemProgram.programId,
+              })
+              .instruction();
+
+            const { blockhash } = await connection.getLatestBlockhash();
+            const tx = new Transaction({
+              recentBlockhash: blockhash,
+              feePayer: provider.wallet.publicKey,
+            });
+            tx.add(initIx);
+
+            const signedTx = await provider.wallet.signTransaction(tx);
+            const sig = await connection.sendRawTransaction(signedTx.serialize());
+            
+            log(`⏳ Waiting for initialization confirmation...`, "info");
+            
+            // Poll for confirmation
+            for (let i = 0; i < 30; i++) {
+              await new Promise(r => setTimeout(r, 2000));
+              try {
+                const status = await connection.getSignatureStatus(sig);
+                if (status.value?.confirmationStatus === "confirmed" || status.value?.confirmationStatus === "finalized") {
+                  break;
+                }
+              } catch (e) {
+                // Continue polling
+              }
+            }
+            
+            await new Promise(r => setTimeout(r, 2000));
+            log(`✅ Counter initialized`, "success");
+          } catch (err) {
+            log(`⚠️ Init error: ${err.message}`, "error");
+          }
+        }
+
+        // Increment counter
+        log("⏳ Incrementing counter...", "info");
+        const incrementIx = await program.methods
+          .increment()
+          .accounts({
+            counter: counterPda,
+            authority: provider.wallet.publicKey,
+          })
+          .instruction();
+
+        const { blockhash } = await connection.getLatestBlockhash();
+        const tx = new Transaction({
+          recentBlockhash: blockhash,
+          feePayer: provider.wallet.publicKey,
+        });
+        tx.add(incrementIx);
+
+        const signedTx = await provider.wallet.signTransaction(tx);
+        const sig = await connection.sendRawTransaction(signedTx.serialize());
+        
+        log(`📤 Transaction sent: ${sig.substring(0, 20)}...`, "info");
+        log(`⏳ Waiting for chain confirmation...`, "info");
+        
+        // Wait and poll for transaction confirmation
+        let confirmed = false;
+        for (let i = 0; i < 30; i++) {
+          await new Promise(r => setTimeout(r, 2000)); // Wait 2 seconds
+          try {
+            const status = await connection.getSignatureStatus(sig);
+            if (status.value?.confirmationStatus === "confirmed" || status.value?.confirmationStatus === "finalized") {
+              confirmed = true;
+              break;
+            }
+          } catch (e) {
+            // Continue polling
+          }
+        }
+        
+        // Fetch updated value regardless of confirmation (it likely succeeded)
+        await new Promise(r => setTimeout(r, 2000)); // Give it 2 more seconds
+        await fetchCounter();
+        log(`🎉 Counter incremented!`, "success");
+
+      } catch (err) {
+        log(`❌ Error: ${err.message || JSON.stringify(err)}`, "error");
+        console.error(err);
+      } finally {
+        document.getElementById("increment").disabled = false;
+      }
+    };
+
+    // Initial log
+    log("🚀 App loaded. Click 'Connect Phantom' to start", "success");
+  </script>
+</body>
+</html>

@@ -26,7 +26,7 @@ pub struct Initialize<'info> {
         init,
         payer = authority,
         space = 8 + 8 + 32,
-        seeds = [b"counter", authority.key().as_ref()],
+        seeds = [b"counter_v2", authority.key().as_ref()],  // ← CHANGED
         bump
     )]
     pub counter: Account<'info, Counter>,
@@ -42,7 +42,7 @@ pub struct Initialize<'info> {
 pub struct Increment<'info> {
     #[account(
         mut,
-        seeds = [b"counter", authority.key().as_ref()],
+        seeds = [b"counter_v2", authority.key().as_ref()],  // ← CHANGED
         bump,
         has_one = authority
     )]

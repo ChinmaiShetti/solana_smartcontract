@@ -12,7 +12,7 @@ async function main() {
   // 🔹 Derive PDA (same logic as before)
   const [counterPda] = PublicKey.findProgramAddressSync(
     [
-      Buffer.from("counter"),
+      Buffer.from("counter_v2"),
       provider.wallet.publicKey.toBuffer(),
     ],
     program.programId
